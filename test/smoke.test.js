@@ -88,8 +88,9 @@ const provider = new OtelFileProvider({ filePath: jsonl, log: () => {} });
 provider._drain();
 
 check("解析出 2 条用量事件", seen.length === 2, `实际 ${seen.length}`);
-check("首次事件 token 正确", seen[0] && seen[0].input === 1834 && seen[0].output === 412 && seen[0].total === 2246, seen[0] ? `in=${seen[0].input} out=${seen[0].output} total=${seen[0].total}` : "无");
+check("首次事件 token 正确", seen[0] && seen[0].input === 1834 && seen[0].output === 412, seen[0] ? `in=${seen[0].input} out=${seen[0].output} total=${seen[0].total}` : "无");
 check("缓存字段被识别", seen[0] && seen[0].cached === 1024, seen[0] ? String(seen[0].cached) : "无");
+check("计费 total 已扣除缓存命中", seen[0] && seen[0].total === 1222, seen[0] ? `实际 ${seen[0].total}（应为 (1834-1024)+412）` : "无");
 check("模型名正确", seen[0] && seen[0].model === "deepseek-chat", seen[0] ? seen[0].model : "无");
 check("去重 id 每次调用唯一", seen[0] && seen[0].id === `${"a".repeat(32)}:s1:1834:412`, seen[0] ? String(seen[0].id) : "无");
 
@@ -117,7 +118,7 @@ check("文件被截断后重放不重复计数", seen.length === 3, `实际 ${se
 
 // --- aggregation ---------------------------------------------------------
 const st = tracker.state;
-check("今日合计 = 2246 + 1000 + 30", st.day.total === 3276, `实际 ${st.day.total}`);
+check("今日合计 = 1222 + 1000 + 30（缓存命中不计入）", st.day.total === 2252, `实际 ${st.day.total}`);
 check("请求数 = 3", st.day.calls === 3, `实际 ${st.day.calls}`);
 check("按模型拆分正确", tracker.modelsByTotal().length === 2, `实际 ${tracker.modelsByTotal().length}`);
 

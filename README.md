@@ -39,18 +39,26 @@ Copilot Token Usage puts the number in the status bar:
 
 Click the status bar item for the full breakdown and the last 30 requests.
 
+**What "tokens" means here.** The wire format reports cache-read tokens *inside*
+`input`, so naively adding input and output roughly doubles the number on a
+long conversation with prompt caching on. This extension counts **billable
+tokens: `(input − cached) + output`**, the same rule a provider's own usage page
+uses, and shows the cache-read figure separately on the details page. If your
+gateway reports a total, this number should land on it; if it does not, the gap
+is cache reads, and you can confirm that by comparing the two figures.
+
 ---
 
 ## Install
 
 ### 1. Install the extension
 
-Grab `copilot-otel-usage-0.1.0.vsix` from
+Grab `copilot-otel-usage-0.1.2.vsix` from
 [Releases](https://github.com/Albert-code-1114/vscode-copilot-otel-usage/releases)
 and install it:
 
 ```bash
-code --install-extension copilot-otel-usage-0.1.0.vsix
+code --install-extension copilot-otel-usage-0.1.2.vsix
 ```
 
 Or from VS Code itself: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> →
@@ -128,14 +136,55 @@ to show today's estimate instead of tokens.
 
 ---
 
+## Splitting the two routes: your endpoint vs Copilot's own models
+
+One export file contains both the models you configured in `chatLanguageModels.json`
+and Copilot's own models. Pooled together the number is neither your bill nor
+Copilot's, so the extension splits them:
+
+| Route | How it is recognised |
+|---|---|
+| **Your endpoint** | the record's `server.address` is a **non-GitHub** host (e.g. `api.llm.ustc.edu.cn`) |
+| **Copilot's built-in models** | everything else |
+
+**This works with no configuration.** `server.address` is direct testimony about
+who answered the request and is far more reliable than a model name — note that
+`gen_ai.provider.name` is **not** a discriminator here (it is `github` for both
+routes), and that `deepseek-flash` is a substring of `deepseek-v4-flash-ascend1`,
+so short-name matching misfires easily.
+
+Two settings tighten it when you want:
+
+- `copilotOtelUsage.gatewayModels` — an explicit name list. **Prefer full model
+  names** (exact comparison first, substring fallback second). Its real job is to
+  catch the paired record that carries **no host** at all: of the two records per
+  call, normally only the `…inference.operation.details` one names the endpoint.
+- `copilotOtelUsage.gatewayHosts` — an allow-list of hosts; once you fill it in,
+  only those hosts count as yours.
+
+**The status bar can show one route at a time.** Set
+`copilotOtelUsage.statusBarScope` to `gateway` and the number is the one that
+lines up with your provider's usage page; the command
+`Copilot Token Usage: 切换统计范围` cycles `all → gateway → internal` without
+opening settings. When the current scope hides a route that does have traffic,
+the status bar appends `↑ 12.3K` so you can see that the figure is deliberately
+partial rather than broken.
+
+A model that was used on both routes is counted as yours (that is the number you
+reconcile against) and listed in the details panel; `copilotOtelUsage.showGroups`
+turns the whole section off.
+
+---
+
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `Copilot Token Usage: 查看用量明细` | Today's summary / per-model split / last 30 requests |
+| `Copilot Token Usage: 查看用量明细` | Today's summary / per-route / per-model split / last 30 requests |
 | `Copilot Token Usage: 诊断数据源` | Is the source connected, how much was read, why is it zero |
-| `Copilot Token Usage: 导出 Markdown 报告` | A pasteable usage report |
+| `Copilot Token Usage: 导出 Markdown 报告` | A pasteable usage report (includes the per-route table) |
 | `Copilot Token Usage: 切换状态栏显示格式` | `this/today` → `this only` → `today only` → `cost` |
+| `Copilot Token Usage: 切换统计范围` | `all` → `your endpoint` → `built-in` |
 | `Copilot Token Usage: 重新扫描数据源` | Rebuild today from the source; no window reload needed |
 | `Copilot Token Usage: 重置今日统计` | Clear today's counters |
 
@@ -148,11 +197,22 @@ to show today's estimate instead of tokens.
 |---|---|---|
 | `copilotOtelUsage.outfile` | `""` | Path to the Copilot Chat OTel JSONL file |
 | `copilotOtelUsage.statusBarFormat` | `lastDay` | `lastDay` / `last` / `day` / `cost` |
+| `copilotOtelUsage.statusBarScope` | `all` | Which route the status bar counts: `all` / `gateway` / `internal` |
+| `copilotOtelUsage.gatewayModels` | `[]` | Names of the models served by your own endpoint (full names preferred) |
+| `copilotOtelUsage.gatewayHosts` | `[]` | Allow-list of your endpoint hosts; empty means "any non-GitHub host" |
+| `copilotOtelUsage.showGroups` | `true` | Show the per-route section in the details panel, tooltip and report |
 | `copilotOtelUsage.excludeModels` | `[]` | Substring match on model name; e.g. exclude the utility model Copilot uses to title conversations |
 | `copilotOtelUsage.pricing` | `{}` | Local price list for the cost estimate |
 
+> The `cost` format deliberately **ignores** `statusBarScope`: pricing rules match
+> by model name, so restricting the scope would make the estimate meaningless.
+
 State lives in `globalStorage/<publisher>.copilot-otel-usage/usage.json`, one bucket per
 day, and the last 14 days are kept.
+
+> **After upgrading to 0.1.2, do three things**: reload the window → `重置今日统计`
+> → `重新扫描数据源`. The stored state still holds the pre-fix (double-billed)
+> totals, and it will keep showing them until you reset.
 
 ---
 
@@ -179,17 +239,25 @@ instead of the real ones.
 
 Two more traps, both of which were real bugs here before they were tests:
 
-1. **One call is written twice.** Each model call produces a
-   `gen_ai.client.inference.operation.details` record *and* a
-   `copilot_chat.agent.turn` record — in the **same span**, with **identical**
-   token counts. De-duplicating on `traceId:spanId` alone counts one call once,
-   which is right; but it also collapses genuinely different calls, because…
+1. **One call is written twice — and both copies were being billed.** Each model
+   call produces a `gen_ai.client.inference.operation.details` record *and* a
+   second record with **no `event.name`** at all. They do **not** share a span;
+   they are paired only by `gen_ai.response.id`, and **only one of the two
+   carries `gen_ai.usage.cache_read.input_tokens`** (measured: 1,800 usage
+   records → 923 response ids; 837 ids repeated, 817 of them with byte-identical
+   token counts, 827 with a *different* cache value). A span-based de-dupe id
+   never matches the pair, so every call was billed at its full prompt size
+   twice over.
 2. **A whole turn reuses one span.** Several distinct model calls can share a
    single `spanId`. In one measured session, 6 real calls shared 2 spans.
-   De-duplicating on the span therefore loses two thirds of the traffic.
+   De-duplicating on the span alone therefore loses two thirds of the traffic.
 
-The id that works is `traceId:spanId:input:output`: identical for the twin
-records of one call, different for different calls in the same span.
+The id that works is built from `gen_ai.response.id` (falling back to
+`traceId:spanId:input:output` when it is absent), and the two reports of one call
+are merged with a **per-field maximum, never a sum**: they are two views of one
+response, so summing re-bills the entire prompt, while the max keeps the prompt
+counted once and still picks up the cache figure that only one side has. The
+total is then recomputed as `(input − cached) + output`.
 
 Two further behaviours worth knowing:
 
@@ -292,7 +360,14 @@ Zero runtime dependencies: Node built-ins and the `vscode` API only.
   yourself; if the file is truncated, the reader restarts from 0 and
   de-duplication keeps the count honest.
 - **Cost is an estimate.** Cache discounts, tiered pricing and included
-  subscription volume are not modelled.
+  subscription volume are not modelled, and the `cost` format does not follow
+  `statusBarScope` (pricing matches by model name, so restricting the scope would
+  make the estimate meaningless).
+- **Reconciling against a provider usage page always leaves a residual.** The
+  export file only starts at the moment you enabled OTel, while the provider's
+  total covers your whole history; the provider column may also fold cache hits
+  in differently. Compare **one day, one route**: set `statusBarScope` to
+  `gateway` and look at today.
 
 ## Contributing
 

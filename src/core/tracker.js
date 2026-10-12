@@ -30,6 +30,11 @@ function addTo(bucket, e) {
   bucket.total += e.total || 0;
 }
 
+/** A key identifying the CALL a record came from, when the source said so. */
+function familyOf(e) {
+  return e && typeof e.family === "string" && e.family ? e.family : "";
+}
+
 class UsageTracker {
   /**
    * @param {string} storageFile absolute path to the JSON state file
@@ -40,6 +45,8 @@ class UsageTracker {
     this.onChange = (opts && opts.onChange) || (() => {});
     this.saveTimer = null;
     this.errors = 0;
+    /** family id -> {rec}: today's calls, so a second report updates the first. */
+    this._families = new Map();
     this.state = this._load();
     this._listeners = new Set();
   }
@@ -80,6 +87,12 @@ class UsageTracker {
           merged.rejected = 0;
         }
         this._trimHistory(merged);
+        // Rebuild the family index: a report of a call that arrived before the
+        // reload must still find its record, otherwise the next report of the
+        // same call is treated as a brand-new request and counted twice.
+        for (const rec of merged.recent) {
+          if (rec && typeof rec.family === "string" && rec.family) this._families.set(rec.family, { rec });
+        }
         return merged;
       }
     } catch (e) {
@@ -140,6 +153,7 @@ class UsageTracker {
     this.state.bySource = {};
     this.state.recent = [];
     this.state.rejected = 0;
+    this._families.clear();
     this.save();
     return true;
   }
@@ -147,6 +161,11 @@ class UsageTracker {
   /**
    * Fold one event in. Returns the stored record, or null when it was rejected
    * (excluded model, or nothing countable).
+   *
+   * Called twice for the same call whenever a second report of it arrives — once
+   * with a cache-less record, once with the richer one. That is an update, not a
+   * new request, so the record is looked up by family and *replaced*: the buckets
+   * never end up holding two copies of one prompt.
    */
   record(e) {
     if (!e) return null;
@@ -156,20 +175,29 @@ class UsageTracker {
     // events too. They belong to their own day; counting them here would
     // silently inflate today's bucket every time the window reloads.
     if (dayKey(new Date(t)) !== dayKey()) return null;
-    const rec = {
-      t,
-      model: e.model || "unknown",
-      source: e.source || "unknown",
-      input: e.input || 0,
-      output: e.output || 0,
-      cached: e.cached || 0,
-      reasoning: e.reasoning || 0,
-      total: e.total || 0,
-      operation: e.operation,
-    };
+    const family = familyOf(e);
+    if (family) {
+      const seen = this._families.get(family);
+      if (seen && seen.rec) {
+        const before = seen.rec;
+        seen.rec = this._toRec(e, t, before.total);
+        if (e.id) this._rememberId(e.id, t, family);
+        this._replace(before, seen.rec);
+        this.save();
+        this._notify();
+        return seen.rec;
+      }
+    }
+    return this._addNew(e, t, family);
+  }
+
+  /** First sighting of a call: a normal, additive insert. */
+  _addNew(e, t, family) {
+    const rec = this._toRec(e, t, 0);
     if (!rec.total) return null;
 
-    if (e.id) this._rememberId(e.id, t);
+    if (e.id) this._rememberId(e.id, t, family);
+    if (family) this._families.set(family, { rec });
     addTo(this.state.day, rec);
     const modelBucket = this.state.byModel[rec.model] || (this.state.byModel[rec.model] = emptyBucket());
     addTo(modelBucket, rec);
@@ -186,6 +214,75 @@ class UsageTracker {
     return rec;
   }
 
+  /**
+   * Swap one record for a richer version of the same call: subtract the old
+   * contribution from every bucket, add the new one, and keep `recent` pointing
+   * at the current version. Cheap because buckets are flat counters, and it is
+   * what keeps day / per-model / per-source totals consistent with the list the
+   * user actually reads.
+   */
+  _replace(before, after) {
+    const buckets = new Set([this.state.day]);
+    const mb = this.state.byModel[before.model];
+    if (mb) buckets.add(mb);
+    const sb = this.state.bySource[before.source];
+    if (sb) buckets.add(sb);
+    const nb = this.state.byModel[after.model] || (this.state.byModel[after.model] = emptyBucket());
+    buckets.add(nb);
+    const ns = this.state.bySource[after.source] || (this.state.bySource[after.source] = emptyBucket());
+    buckets.add(ns);
+    for (const b of buckets) {
+      this._unadd(b, before);
+      addTo(b, after);
+    }
+    nb.model = after.model;
+    ns.model = after.model;
+    const at = this.state.recent.indexOf(before);
+    if (at >= 0) this.state.recent[at] = after;
+    else this.state.recent.unshift(after);
+  }
+
+  /** Subtract one record's contribution from a bucket. */
+  _unadd(bucket, rec) {
+    bucket.calls -= 1;
+    bucket.input -= rec.input || 0;
+    bucket.output -= rec.output || 0;
+    bucket.cached -= rec.cached || 0;
+    bucket.reasoning -= rec.reasoning || 0;
+    bucket.total -= rec.total || 0;
+  }
+
+  _toRec(e, t, previousTotal) {
+    // Billable tokens. Sources normalise their own totals, but the invariant
+    // is re-asserted here so a bucket total always equals raw input minus
+    // cache reads plus output, whatever a future provider hands us. A total the
+    // provider stated explicitly is honoured, except when it consists only of
+    // cache reads (some gateways report total_tokens that way, while input still
+    // carries the cache) — then it would collapse to zero and lose the call.
+    const explicit = e.total || 0;
+    const cacheOnly = !e.output && e.cached && explicit && explicit <= e.cached;
+    const derived = Math.max(0, (e.input || 0) - (e.cached || 0)) + (e.output || 0);
+    const total = explicit && (!cacheOnly || previousTotal) ? explicit : derived;
+    return {
+      t,
+      model: e.model || "unknown",
+      source: e.source || "unknown",
+      input: e.input || 0,
+      output: e.output || 0,
+      cached: e.cached || 0,
+      reasoning: e.reasoning || 0,
+      total,
+      operation: e.operation,
+      // The endpoint that answered, when the source saw one. Not shown today;
+      // it is what would let a later version cost each route against its own
+      // price list, which needs a host to match a rule against.
+      gateway: e.gateway || undefined,
+      family: familyOf(e) || undefined,
+      // How many raw records of this call have been folded together (1 = one).
+      deduped: e.deduped || (familyOf(e) || e.id ? 1 : undefined),
+    };
+  }
+
   /** A provider saw something it could not turn into usage. */
   markRejected(n) {
     this.state.rejected += typeof n === "number" ? n : 1;
@@ -197,9 +294,14 @@ class UsageTracker {
    * Remember an event id so the next session can skip it. Bounded: ids are only
    * useful while the source file still contains the events they refer to.
    */
-  _rememberId(id, t) {
+  _rememberId(id, t, family) {
     const list = this.state.seenIds;
-    list.push({ id, t });
+    // A second report of a call updates its record; it must not push a second
+    // copy of the id, or the bound below would evict ids that are still needed.
+    for (const e of list) {
+      if (e && e.id === id) return;
+    }
+    list.push(family ? { id, t, family } : { id, t });
     const over = list.length - MAX_SEEN_IDS;
     if (over > 0) list.splice(0, over);
   }
@@ -213,6 +315,7 @@ class UsageTracker {
     // Ids are cleared too: a reset means "count this day again from the source",
     // and a replayed source must not be suppressed by ids from before the reset.
     this.state.seenIds = [];
+    this._families.clear();
     this.state.date = dayKey();
     this.flush();
     this._notify();

@@ -30,10 +30,16 @@ const { normalize, emit } = require("../core/events");
  *                  "gen_ai.usage.output_tokens":412},
  *    "spanContext":{"traceId":"..","spanId":".."}}
  *
- * One model call is reported more than once: a `…inference.operation.details`
- * record and a `copilot_chat.agent.turn` twin carry identical counts inside the
- * SAME span, and several distinct calls can share one spanId. So ids are derived
- * from the span plus the counts, never from the span alone — see core/events.js.
+ * One model call is reported more than once, and the reports do NOT share a span:
+ * a `…inference.operation.details` record and a plain log record carry the same
+ * `gen_ai.response.id` and the same counts, but only one of them carries
+ * `gen_ai.usage.cache_read.input_tokens`. The response id is therefore the id of
+ * the call — see core/events.js.
+ *
+ * Which reports came from the user's OWN endpoint is decided here, because the
+ * evidence only exists on some of them: `server.address` names the endpoint host
+ * on the records the gateway served, and is absent from Copilot's own models.
+ * The flag is carried on the event so the tracker can bucket by route.
  *
  * This provider tails that file: on start it replays it so a window reload does not
  * lose today's numbers, then polls for appended lines. De-duplication lives in
@@ -128,7 +134,7 @@ function spanIds(span) {
  * envelope (resourceSpans[].scopeSpans[].spans[]), so a future format change
  * degrades gracefully instead of silently counting nothing.
  */
-function spanToEvent(span, source) {
+function spanToEvent(span, source, providerId) {
   if (!span || typeof span !== "object") return null;
   const a = decodeAttributes(span.attributes);
 
@@ -161,50 +167,63 @@ function spanToEvent(span, source) {
   // A span with no token attributes at all is not a usage event.
   if (raw.input === undefined && raw.output === undefined) return null;
 
-  // One model call is reported more than once inside the same span (a per-call
-  // inference record plus an aggregate carrying identical counts), and several
-  // distinct calls can share one span. Keying on the span alone would therefore
-  // either double-count or collapse real calls, so the usage numbers are part of
-  // the key: a twin pair merges, genuinely different calls stay separate. This id
-  // is also what makes a replayed file idempotent across reloads, so it must not
-  // depend on anything that changes between runs.
+  // One model call is reported more than once in this file, and the reports do
+  // not agree on where the ids live: a `…inference.operation.details` record and
+  // a plain log record carry the same `gen_ai.response.id` but neither carries a
+  // spanContext. The response id is therefore the identity of the call — it is
+  // what core/events.js merges on, so the full prompt is not counted once per
+  // report. Two calls only share it when the source really reused it, and in that
+  // case the counts differ and the composite id below keeps them apart.
+  const responseId = a["gen_ai.response.id"];
+  const family = responseId ? String(responseId) : "";
+
   const usageKey = `${raw.input || 0}:${raw.output || 0}`;
   const id = ids.spanId
     ? `${ids.traceId || ""}:${ids.spanId}:${usageKey}`
-    : `${raw.t || 0}:${model}:${usageKey}`;
+    : family
+      ? `r:${family}:${usageKey}`
+      : `${raw.t || 0}:${model}:${usageKey}`;
 
   const event = normalize(raw, String(model), source, {
     id,
+    // The response id names the call itself, so it wins over the span: the same
+    // response re-read after a file truncation has a different span offset but
+    // the same response id, and must not be counted a second time.
+    family: family || (ids.spanId ? `${ids.traceId || ""}:${ids.spanId}` : undefined),
     operation: operation || undefined,
+    providerId: providerId || undefined,
+    // Verbatim, not a boolean: the tracker decides what counts as "my endpoint"
+    // (it holds the settings), and only a raw host lets it answer that.
+    gateway: a["server.address"] || undefined,
   });
   if (!event) return null;
-  // OTel reports input/output separately; make the total explicit.
-  if (!event.total) event.total = event.input + event.output;
+  // OTel never reports a total: it gives input (cache reads included) and
+  // output. The billable figure is (input - cached) + output, which
+  // normalize() already applied; this only covers the zero-total fallback.
+  if (!event.total) event.total = Math.max(0, event.input - event.cached) + event.output;
   return event;
 }
 
-function walkSpans(line, source, out) {
+/**
+ * Decode one JSONL line into events.
+ *
+ * The file exporter writes exactly one FLAT record per line: a log record with
+ * `hrTime` + `attributes`, or a metric line with no tokens. Envelopes are not
+ * walked on purpose — an OTLP envelope (`resourceSpans[]`, `resourceLogs[]`)
+ * would otherwise be read once here and once through its nested records. The
+ * live file contains zero envelopes, so nothing is lost by insisting on it.
+ */
+function walkSpans(line, source, out, providerId) {
   const obj = JSON.parse(line);
   if (!obj || typeof obj !== "object") return;
-  if (Array.isArray(obj.resourceSpans)) {
-    for (const rs of obj.resourceSpans) {
-      for (const ss of rs.scopeSpans || rs.instrumentationLibrarySpans || []) {
-        for (const sp of ss.spans || []) {
-          const e = spanToEvent(sp, source);
-          if (e) out.push(e);
-        }
-      }
-    }
-    return;
-  }
   if (Array.isArray(obj)) {
     for (const sp of obj) {
-      const e = spanToEvent(sp, source);
+      const e = spanToEvent(sp, source, providerId);
       if (e) out.push(e);
     }
     return;
   }
-  const e = spanToEvent(obj, source);
+  const e = spanToEvent(obj, source, providerId);
   if (e) out.push(e);
 }
 
@@ -215,6 +234,9 @@ class OtelFileProvider {
     this.label = "Copilot Chat OTel JSONL";
     this.filePath = o.filePath;
     this.source = o.source || "otel-file";
+    /** Which configured model list this file's models belong to (see core/gateway). */
+    this.providerId = o.providerId || "custom-endpoint";
+    this.gatewayHosts = Array.isArray(o.gatewayHosts) ? o.gatewayHosts : [];
     this.log = o.log || (() => {});
     this.onStatus = o.onStatus || (() => {});
     this.timer = null;
@@ -312,7 +334,7 @@ class OtelFileProvider {
       this.lines += 1;
       const events = [];
       try {
-        walkSpans(line, this.source, events);
+        walkSpans(line, this.source, events, this.providerId);
       } catch (e) {
         /* a partially flushed line: the next poll will not see it again, skip */
         continue;

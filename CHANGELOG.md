@@ -2,6 +2,87 @@
 
 [Keep a Changelog](https://keepachangelog.com/) format; [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] — 2026-10-12
+
+### Fixed
+
+- **One API call is reported twice, and the extension counted both.** Copilot
+  Chat writes two records per call: a `gen_ai.client.inference.operation.details`
+  record, and a second record with no `event.name` at all. They share
+  `gen_ai.response.id` but **not** a span, and only one of the two carries
+  `gen_ai.usage.cache_read.input_tokens`. The span-based dedupe id therefore
+  never matched them, so every call was billed at its full prompt size twice
+  over. Measured on one day of real traffic: 1,800 usage records → 923 response
+  ids; 837 ids repeated, 817 of them with byte-identical token counts and 827
+  with a *different* `cache_read` value. Records are now paired by
+  `gen_ai.response.id` and merged with a **per-field maximum, never a sum** —
+  the two records are two views of one response, so summing re-bills the whole
+  prompt while the max keeps it counted once and still picks up the cache figure
+  only one side has.
+  - `src/providers/otel-file.js`: the dedupe id and the new `family` field are
+    both derived from `gen_ai.response.id` when it is present.
+  - `src/core/events.js`: `mergeInto()` merges per field — `takeMax` for every
+    numeric field, `takeText` for text — and recomputes
+    `total = (input − cached) + output` afterwards.
+  - `src/core/tracker.js`: `record()` is now an upsert. A call that is reported
+    a second time *replaces* its earlier record in the day bucket and in the
+    recent list instead of adding another one, so bucket totals stay exact.
+  - `seedDedupe()` restores both the `family:` and `id:` keys after a window
+    reload, so the pairing survives a restart.
+- Removed a dead `resourceSpans` fan-out in the OTel reader: the file exporter
+  writes flat log records (2,234 of them, measured) and OTLP
+  `resourceMetrics`/`scopeMetrics` envelopes (6,474), but zero `resourceSpans`.
+  Nothing was lost; the branch could only ever double-count envelope-wrapped
+  records.
+- The "no-id fingerprint" dedupe path never matched anything: it stored an
+  object in the seen-ids map and then compared it with `now - seenAt`, which is
+  `NaN`. It stores the timestamp itself now, and reads old entries tolerantly.
+
+### Added
+
+- **Per-route split: your own endpoint vs Copilot's built-in models.** The split
+  is driven by the `server.address` each record carries — the host that actually
+  answered the request — with `copilotOtelUsage.gatewayModels` as a name-based
+  net for the paired record that omits the host, and
+  `copilotOtelUsage.gatewayHosts` to narrow it to an explicit allow-list. It
+  works with no configuration at all: a host that is not GitHub's own is treated
+  as yours. The short model name is deliberately *not* used as a discriminator
+  (`gen_ai.provider.name` is `github` for both routes, and `deepseek-flash` is a
+  substring of `deepseek-v4-flash-ascend1`).
+  - Status bar: `copilotOtelUsage.statusBarScope` (`all` / `gateway` /
+    `internal`), switchable without opening settings by
+    `Copilot Token Usage: 切换统计范围`. When a scope hides a route that has
+    traffic, the status bar appends `↑ <amount>` so a number is never silently
+    partial. Models whose records disagree about the route are counted as yours
+    and listed in `mixedModels`.
+  - Details panel and Markdown report: a `按链路` section above `按模型`.
+  - `copilotOtelUsage.showGroups` turns the section off.
+  - The `cost` format intentionally ignores the scope — pricing rules match by
+    model name, so restricting the scope would produce a misleading estimate.
+- Tests: `test/otel.test.js` grew to 40 assertions covering the pairing
+  (a cross-span pair must merge into one call, two calls inside one span must
+  stay two), per-field max, and the route split (including a model absent from
+  every configured list that is still recognised from its host).
+
+## [0.1.1] — 2026-10-12
+
+### Fixed
+
+- **The total no longer counts cache-read tokens.** The wire format reports
+  cache-read tokens inside `input`, and they were being added to `output` as if
+  they were fresh. On a prompt-cached conversation that inflated the status bar
+  by ~1.8x against the provider's own usage page (measured: 43.6M shown vs
+  20.8M billed on one day of real traffic). The total is now
+  `(input − cached) + output` — billable tokens, the same rule gateways use —
+  and the cache-read figure still appears separately on the details page, so
+  nothing that used to be visible was lost.
+  - `src/core/events.js`: `total` is computed after `cached` is known.
+  - `src/providers/otel-file.js`: same rule at the OTel boundary.
+  - `src/core/tracker.js`: the invariant is re-asserted when a record is built,
+    so a bucket total cannot drift from `input − cached + output`.
+- New test coverage: a cache-read span (`input 10000 / cached 9000 / output 500`)
+  must produce `total === 1500`.
+
 ## [0.1.0] — 2026-09-26
 
 First release.
@@ -37,4 +118,5 @@ First release.
 - Command titles and UI text are Chinese in this release; see *Contributing* in
   the README if you want to add a localization.
 
+[0.1.1]: https://github.com/Albert-code-1114/vscode-copilot-otel-usage/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Albert-code-1114/vscode-copilot-otel-usage/releases/tag/v0.1.0

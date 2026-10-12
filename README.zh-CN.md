@@ -37,6 +37,12 @@ Copilot Token Usage 就是把那个数字摆到状态栏上：
 
 点一下状态栏，能看到全部明细和最近 30 条请求。
 
+**这里的「token」指什么。** 传输格式把缓存命中的 token 算在 `input` 里面，
+所以直接把 input 和 output 相加，在开了 prompt caching 的长对话上会得到接近
+两倍的数字。本扩展统计的是**计费 token：`(input − cached) + output`**，和
+服务商自己的用量页同一套算法；缓存命中单独显示在明细页。你的网关如果给出
+总量，这个数应该能对上；对不上时差额就是缓存命中，两个数字一比即可确认。
+
 ---
 
 ## 安装
@@ -44,10 +50,10 @@ Copilot Token Usage 就是把那个数字摆到状态栏上：
 ### 第 1 步：把扩展装进 VS Code
 
 从 [Releases](https://github.com/Albert-code-1114/vscode-copilot-otel-usage/releases)
-下载 `copilot-otel-usage-0.1.0.vsix`，然后装：
+下载 `copilot-otel-usage-0.1.2.vsix`，然后装：
 
 ```bash
-code --install-extension copilot-otel-usage-0.1.0.vsix
+code --install-extension copilot-otel-usage-0.1.2.vsix
 ```
 
 或者在 VS Code 里：<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> →
@@ -120,14 +126,48 @@ token 用量写进一个文件。在 `settings.json` 里加：
 
 ---
 
+## 分开看两条链路：自己的端点 vs Copilot 内置模型
+
+同一份导出文件里既有你 `chatLanguageModels.json` 里配置的模型，也有 Copilot 自己的
+模型。混在一起看，那个数字既不是你的账单，也不是 Copilot 的账单。所以本扩展会把它拆成
+两条链路：
+
+| 链路 | 怎么判定 |
+|---|---|
+| **走自己的端点** | 记录里的 `server.address` 是**非 GitHub 官方**的 host（例如 `api.llm.ustc.edu.cn`） |
+| **Copilot 内置模型** | 其余记录 |
+
+**不用配置就能分组。** `server.address` 是「谁应答了这个请求」的直接证词，比模型名可靠
+得多 —— 注意 `gen_ai.provider.name` **不能**当判据（两条链路都是 `github`），而
+`deepseek-flash` 又是 `deepseek-v4-flash-ascend1` 的子串，用短名子串匹配很容易误伤。
+
+需要时可以用设置收紧：
+
+- `copilotOtelUsage.gatewayModels`：模型名清单。**建议填完整模型名**（先按完整名精确
+  比较，再退回子串匹配）。它的作用是兜住那条**没写 host** 的配对记录 —— 成对上报里通常
+  只有 `…inference.operation.details` 那条带 `server.address`。
+- `copilotOtelUsage.gatewayHosts`：算作自己端点的主机名白名单，填了就只认这些 host。
+
+**状态栏只看一条链路**：`copilotOtelUsage.statusBarScope` 设成 `gateway`，状态栏显示的
+就是能和上游用量页对得上的那个数；命令面板里 `Copilot Token Usage: 切换统计范围` 可以
+在 `全部 → 自己的端点 → 内置模型` 之间直接循环，不用打开设置。当前范围隐藏了另一条
+链路、而那条链路确实有用量时，状态栏会在数字后面跟一个 `↑ 12.3K`，免得你看着一个
+「少算了」的数字却不知道。
+
+两条链路上都用过的模型按「自己的端点」归类（那才是你要跟平台对的数），并会在明细里列
+出来；`copilotOtelUsage.showGroups` 可以关掉整组显示。
+
+---
+
 ## 命令
 
 | 命令 | 作用 |
 |---|---|
-| `Copilot Token Usage: 查看用量明细` | 今日汇总 / 按模型拆分 / 最近 30 条 |
+| `Copilot Token Usage: 查看用量明细` | 今日汇总 / 按链路 / 按模型拆分 / 最近 30 条 |
 | `Copilot Token Usage: 诊断数据源` | 数据源连上没有、读了多少行、为什么是 0 |
-| `Copilot Token Usage: 导出 Markdown 报告` | 生成可粘贴的用量报告 |
+| `Copilot Token Usage: 导出 Markdown 报告` | 生成可粘贴的用量报告（含按链路表） |
 | `Copilot Token Usage: 切换状态栏显示格式` | `本次/今日` → `只看本次` → `只看今日` → `估算成本` |
+| `Copilot Token Usage: 切换统计范围` | `全部` → `自己的端点` → `内置模型` |
 | `Copilot Token Usage: 重新扫描数据源` | 从数据源重建今日统计，不用重载窗口 |
 | `Copilot Token Usage: 重置今日统计` | 清空今天的累计 |
 
@@ -137,10 +177,20 @@ token 用量写进一个文件。在 `settings.json` 里加：
 |---|---|---|
 | `copilotOtelUsage.outfile` | `""` | Copilot Chat OTel JSONL 文件路径 |
 | `copilotOtelUsage.statusBarFormat` | `lastDay` | `lastDay` / `last` / `day` / `cost` |
+| `copilotOtelUsage.statusBarScope` | `all` | 状态栏只统计哪条链路：`all` / `gateway` / `internal` |
+| `copilotOtelUsage.gatewayModels` | `[]` | 走自己端点的模型名清单（建议填完整名） |
+| `copilotOtelUsage.gatewayHosts` | `[]` | 算作自己端点的主机名白名单，留空＝非 GitHub 官方即可 |
+| `copilotOtelUsage.showGroups` | `true` | 明细/悬浮/Markdown 报告里是否按链路分组 |
 | `copilotOtelUsage.excludeModels` | `[]` | 按模型名子串排除，例如把 Copilot 用来起标题的小模型踢掉 |
 | `copilotOtelUsage.pricing` | `{}` | 本地价目表，用于估算成本 |
 
+> `cost` 格式**不跟随** `statusBarScope`：定价规则是按模型名匹配的，只算一条链路会让
+> 估算失去意义。
+
 数据落在 `globalStorage/<publisher>.copilot-otel-usage/usage.json`，按天存，保留最近 14 天。
+
+> **升级到 0.1.2 后请做三件事**：重载窗口 → `重置今日统计` → `重新扫描数据源`。旧状态里
+> 存的是修复前（重复计费）的累计数字，不重置的话它会一直显示在那里。
 
 ---
 
@@ -161,15 +211,20 @@ token 数在 log record 上，而它是 **log record，不是 span**：没有顶
 
 还有两个坑，都曾经是这里的真 bug，后来才变成测试：
 
-1. **一次调用会被写两遍。** 每次模型调用会产出一条
-   `gen_ai.client.inference.operation.details` 记录**和**一条
-   `copilot_chat.agent.turn` 记录，二者在**同一个 span 里**、token 数**完全相同**。
+1. **一次调用会被写两遍，而且两遍都在算钱。** 每次模型调用会产出一条
+   `gen_ai.client.inference.operation.details` 记录**和**一条 **没有 `event.name`**
+   的记录。它们**不共享 span**，只靠 `gen_ai.response.id` 认亲，而且**只有其中一条带
+   `gen_ai.usage.cache_read.input_tokens`**（实测 1,800 条有用量的记录 → 923 个
+   `response.id`，其中 837 个重复出现、817 组 token 完全相同、827 组的 cache 取值不同）。
+   按 span 去重永远配不上这对兄弟，于是每次调用按整段 prompt 全额算了两次。
 2. **一整轮对话共用一个 span。** 几次不同的模型调用可能共享同一个 `spanId` ——
    实测出现过 6 次真实调用只对应 2 个 span。只按 `traceId:spanId` 去重，会把 6 次
    压成 2 次，少算三分之二。
 
-能用的 id 是 `traceId:spanId:输入:输出`：同一次调用的两条记录相同，同一 span 里的不同
-调用不同。
+现在的做法是先按 `gen_ai.response.id` 配对（拿不到 id 才退回 `traceId:spanId:输入:输出`），
+合并时**逐字段取最大值，绝不求和**：两份记录是同一个响应的两个视角，求和会把整段 prompt
+再算一遍，取最大值则 prompt 只算一次，同时仍能拿到只有一侧才有的 cache 数字；合并完再按
+`total = 输入 − 缓存 + 输出` 重算合计。
 
 另外两个行为值得知道：
 
@@ -256,7 +311,11 @@ Development Host，在那边把两个 `otel` 设置配上，然后正常聊天�
 - **不含 GitHub 订阅额度。** 那是另一套东西（premium requests），请看 ① 类扩展。
 - **JSONL 会一直长。** 本扩展只读不删，你可以自己定期清理或轮转；文件被截断后会自动从
   0 重读，靠 id 去重，不会重复计数。
-- **成本是估算。** 缓存折扣、阶梯价、订阅包含量都不算。
+- **成本是估算。** 缓存折扣、阶梯价、订阅包含量都不算，而且 `cost` 格式不跟随
+  `statusBarScope`（定价按模型名匹配，只算一条链路会让估算失去意义）。
+- **和上游用量页对账一定有残差。** 导出文件只从你启用 OTel 那一刻开始记，平台的累计是
+  全部历史；平台那一列也未必把缓存命中单独列出来。要对账就比**同一天、同一条链路**：
+  把 `statusBarScope` 设成 `gateway`，看当天的数字。
 
 ## 参与贡献
 

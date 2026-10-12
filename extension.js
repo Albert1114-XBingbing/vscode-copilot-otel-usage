@@ -35,6 +35,13 @@ function cfg() {
     statusBarFormat: c.get("statusBarFormat") || "lastDay",
     outfile: (c.get("outfile") || "").trim(),
     excludeModels: c.get("excludeModels") || [],
+    // Model names the user routed to their own endpoint. Nothing to do with
+    // `excludeModels`: excluded models are dropped, these are kept and labelled.
+    gatewayModels: c.get("gatewayModels") || [],
+    // Endpoint hosts that count as "mine". Used on its own when the model list
+    // is empty, because the records already name the host they were sent to.
+    gatewayHosts: c.get("gatewayHosts") || [],
+    statusBarScope: c.get("statusBarScope") || "all",
     pricing: c.get("pricing") || {},
   };
 }
@@ -84,6 +91,10 @@ function buildProviders() {
         filePath: c.outfile ? path.normalize(c.outfile) : "",
         log,
         onStatus: null,
+        // Recorded on every event so the route split can work from the endpoint
+        // that answered, not only from a list of model names the user typed.
+        providerId: "custom-endpoint",
+        gatewayHosts: c.gatewayHosts,
       })
     ),
   ];
@@ -181,8 +192,31 @@ async function toggleFormat() {
   rerender();
 }
 
+/**
+ * Walk the status bar number through the routes instead of sending the user to
+ * settings.json: "all" shows the whole day, "gateway" only the models routed to
+ * their own endpoint — the figure that can be checked against that endpoint's
+ * usage page — and "internal" only what Copilot itself served.
+ */
+async function cycleScope() {
+  const c = vscode.workspace.getConfiguration(CONFIG_SECTION);
+  const order = ["all", "gateway", "internal"];
+  const cur = c.get("statusBarScope") || "all";
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  await c.update("statusBarScope", next, vscode.ConfigurationTarget.Global);
+  rerender();
+  const configured = (cfg().gatewayModels || []).length > 0;
+  vscode.window.showInformationMessage(
+    `Copilot Token Usage：状态栏统计范围 = ${next}` +
+      (configured || next === "all"
+        ? ""
+        : "（还没配置 copilotOtelUsage.gatewayModels，暂时仍按全部模型统计）")
+  );
+}
+
 async function openReport() {
-  const md = view.buildReport(tracker, providerStates, cfg().pricing);
+  const c = cfg();
+  const md = view.buildReport(tracker, providerStates, c.pricing, c);
   reportDoc = await vscode.workspace.openTextDocument({ content: md, language: "markdown" });
   await vscode.window.showTextDocument(reportDoc, { preview: false });
 }
@@ -238,11 +272,12 @@ function activate(context) {
     statusItem,
     output,
     vscode.commands.registerCommand("copilotOtelUsage.showDetails", () =>
-      view.showDetails(tracker, providerStates, cfg().pricing)
+      view.showDetails(tracker, providerStates, cfg().pricing, cfg())
     ),
     vscode.commands.registerCommand("copilotOtelUsage.diagnose", diagnose),
     vscode.commands.registerCommand("copilotOtelUsage.reset", resetToday),
     vscode.commands.registerCommand("copilotOtelUsage.toggleFormat", toggleFormat),
+    vscode.commands.registerCommand("copilotOtelUsage.cycleScope", cycleScope),
     vscode.commands.registerCommand("copilotOtelUsage.report", openReport),
     vscode.commands.registerCommand("copilotOtelUsage.rescan", rescan),
     vscode.workspace.onDidChangeConfiguration((e) => {

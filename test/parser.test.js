@@ -116,6 +116,23 @@ const logRecord = {
   _isReadonly: true,
 };
 
+console.log("\nshape 3b: cache-read tokens are reported inside input and must not be billed");
+const cachedSpan = {
+  hrTime: [1790429734, 824000000],
+  spanContext: { traceId: "aaaa", spanId: "bbbb", traceFlags: 1 },
+  attributes: {
+    "gen_ai.request.model": "deepseek-flash",
+    "gen_ai.usage.input_tokens": 10000,
+    "gen_ai.usage.cache_read.input_tokens": 9000,
+    "gen_ai.usage.output_tokens": 500,
+  },
+};
+const e3b = spanToEvent(cachedSpan, "otel-file");
+check("produces an event", !!e3b, true);
+check("input keeps the raw figure", e3b && e3b.input, 10000);
+check("cached", e3b && e3b.cached, 9000);
+check("total = (input - cached) + output", e3b && e3b.total, 1500);
+
 console.log("\nshape 3: OTel LogRecord (hrTime + spanContext) - what Copilot really writes");
 const e3 = spanToEvent(logRecord, "otel-file");
 check("produces an event", !!e3, true);
