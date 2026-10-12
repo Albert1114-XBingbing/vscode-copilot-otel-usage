@@ -1,0 +1,27 @@
+{
+  "cmd.showDetails": "Copilot Token Usage: Show token usage details",
+  "cmd.diagnose": "Copilot Token Usage: Diagnose data source",
+  "cmd.report": "Copilot Token Usage: Export Markdown report",
+  "cmd.toggleFormat": "Copilot Token Usage: Switch status bar format",
+  "cmd.cycleScope": "Copilot Token Usage: Switch scope (all / your endpoint / built-in)",
+  "cmd.rescan": "Copilot Token Usage: Re-scan data source",
+  "cmd.reset": "Copilot Token Usage: Reset today",
+
+  "cfg.title": "Copilot Token Usage",
+  "cfg.statusBarFormat.description": "Status bar format",
+  "cfg.statusBarFormat.lastDay": "This request / today (default)",
+  "cfg.statusBarFormat.last": "Only this request",
+  "cfg.statusBarFormat.day": "Only today",
+  "cfg.statusBarFormat.cost": "Today's estimated cost (needs `pricing`)",
+  "cfg.statusBarScope.description": "Status bar scope",
+  "cfg.statusBarScope.all": "All models (default)",
+  "cfg.statusBarScope.gateway": "Only models routed to your own endpoint; an ↑ marks what the built-in models spent",
+  "cfg.statusBarScope.internal": "Only Copilot's own models",
+  "cfg.statusBarScope.markdownDescription": "Which route the status bar number covers. `gateway` is the figure that can be checked against your upstream usage page. `copilotOtelUsage.cycleScope` walks the values, so you never have to open settings. The `cost` format deliberately ignores this: pricing matches on model name, so switching routes would make the estimate meaningless.",
+  "cfg.gatewayModels.markdownDescription": "Model names routed to your own API endpoint — the models set up in `chatLanguageModels.json`, for example `[\"deepseek-flash\"]`. Matching compares the full name first (case-insensitively) and falls back to a substring, so use complete names: `deepseek` alone would also catch built-in models with that substring. **Leaving this empty still groups correctly**: OTel records carry `server.address`, so the extension works out the route from the endpoint that answered, and only GitHub's own hosts count as built-in.",
+  "cfg.gatewayHosts.markdownDescription": "Hosts that count as \"your own endpoint\" (substring match). By default the route is read from `server.address` in the records: any host that is not one of GitHub's counts as yours. Listing hosts here makes it stricter — only the listed hosts count.",
+  "cfg.showGroups.description": "Group the detail picker, the tooltip and the Markdown report by \"your endpoint / Copilot's own\"",
+  "cfg.outfile.markdownDescription": "Path to the JSONL file in Copilot Chat's OpenTelemetry export directory (matches `github.copilot.chat.otel.outfile`). **This is the extension's data source.**",
+  "cfg.excludeModels.description": "Models to skip (substring match on the name, e.g. the inline-completion model)",
+  "cfg.pricing.markdownDescription": "Optional local price list for cost estimates. Keys are model-name substrings (case-insensitive), values are US dollars per million tokens. Example: `{\"deepseek\": {\"in\": 0.27, \"out\": 1.1}}`. Estimates are indicative only."
+}

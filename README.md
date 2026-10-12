@@ -53,12 +53,12 @@ is cache reads, and you can confirm that by comparing the two figures.
 
 ### 1. Install the extension
 
-Grab `copilot-otel-usage-0.1.2.vsix` from
+Grab `copilot-otel-usage-0.1.3.vsix` from
 [Releases](https://github.com/Albert-code-1114/vscode-copilot-otel-usage/releases)
 and install it:
 
 ```bash
-code --install-extension copilot-otel-usage-0.1.2.vsix
+code --install-extension copilot-otel-usage-0.1.3.vsix
 ```
 
 Or from VS Code itself: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> →
@@ -165,10 +165,10 @@ Two settings tighten it when you want:
 **The status bar can show one route at a time.** Set
 `copilotOtelUsage.statusBarScope` to `gateway` and the number is the one that
 lines up with your provider's usage page; the command
-`Copilot Token Usage: 切换统计范围` cycles `all → gateway → internal` without
-opening settings. When the current scope hides a route that does have traffic,
-the status bar appends `↑ 12.3K` so you can see that the figure is deliberately
-partial rather than broken.
+`Copilot Token Usage: Switch scope (all / your endpoint / built-in)` cycles
+`all → gateway → internal` without opening settings. When the current scope hides
+a route that does have traffic, the status bar appends `↑ 12.3K` so you can see
+that the figure is deliberately partial rather than broken.
 
 A model that was used on both routes is counted as yours (that is the number you
 reconcile against) and listed in the details panel; `copilotOtelUsage.showGroups`
@@ -180,16 +180,19 @@ turns the whole section off.
 
 | Command | What it does |
 |---|---|
-| `Copilot Token Usage: 查看用量明细` | Today's summary / per-route / per-model split / last 30 requests |
-| `Copilot Token Usage: 诊断数据源` | Is the source connected, how much was read, why is it zero |
-| `Copilot Token Usage: 导出 Markdown 报告` | A pasteable usage report (includes the per-route table) |
-| `Copilot Token Usage: 切换状态栏显示格式` | `this/today` → `this only` → `today only` → `cost` |
-| `Copilot Token Usage: 切换统计范围` | `all` → `your endpoint` → `built-in` |
-| `Copilot Token Usage: 重新扫描数据源` | Rebuild today from the source; no window reload needed |
-| `Copilot Token Usage: 重置今日统计` | Clear today's counters |
+| `Copilot Token Usage: Show token usage details` | Today's summary / per-route / per-model split / last 30 requests |
+| `Copilot Token Usage: Diagnose data source` | Is the source connected, how much was read, why is it zero |
+| `Copilot Token Usage: Export Markdown report` | A pasteable usage report (includes the per-route table) |
+| `Copilot Token Usage: Switch status bar format` | `this/today` → `this only` → `today only` → `cost` |
+| `Copilot Token Usage: Switch scope (all / your endpoint / built-in)` | `all` → `your endpoint` → `built-in` |
+| `Copilot Token Usage: Re-scan data source` | Rebuild today from the source; no window reload needed |
+| `Copilot Token Usage: Reset today` | Clear today's counters |
 
-> Command titles and UI text are currently **Chinese**. An English localization
-> via `vscode.l10n` is a welcome contribution — see *Contributing* below.
+> Titles shown as they appear in an **English** VS Code. The UI is localized in
+> both directions — Chinese is the authored language and English lives in
+> `l10n/`, so a Chinese VS Code shows Chinese and everything else shows English.
+> Add `l10n/bundle.l10n.<locale>.json` to contribute another language; see
+> [l10n/README.md](l10n/README.md).
 
 ## Settings
 
@@ -210,9 +213,11 @@ turns the whole section off.
 State lives in `globalStorage/<publisher>.copilot-otel-usage/usage.json`, one bucket per
 day, and the last 14 days are kept.
 
-> **After upgrading to 0.1.2, do three things**: reload the window → `重置今日统计`
-> → `重新扫描数据源`. The stored state still holds the pre-fix (double-billed)
-> totals, and it will keep showing them until you reset.
+> **Coming from 0.1.1 or earlier, do three things**: reload the window →
+> `Copilot Token Usage: Reset today` → `Copilot Token Usage: Re-scan data source`.
+> The stored state still holds the pre-fix (double-billed) totals, and it will
+> keep showing them until you reset. 0.1.3 changes no numbers, so nothing beyond
+> a reload is needed to pick it up.
 
 ---
 
@@ -352,8 +357,8 @@ Zero runtime dependencies: Node built-ins and the `vscode` API only.
 
 - **It counts, it does not bill.** The numbers are the `usage` the provider
   returned. If a gateway does not return `usage` in a streaming response, no
-  local tool can conjure it — `诊断数据源` will say "file present, 0 records with
-  usage" rather than pretend the answer is zero.
+  local tool can conjure it — `Copilot Token Usage: Diagnose data source` will say
+  "file present, 0 records with usage" rather than pretend the answer is zero.
 - **No GitHub subscription quota.** Premium requests are a different thing; see
   category ① above.
 - **The JSONL only grows.** The extension reads, never deletes. Rotate or trim it
@@ -373,7 +378,9 @@ Zero runtime dependencies: Node built-ins and the `vscode` API only.
 
 Issues and PRs are welcome. The most useful things right now:
 
-- an English localization (`vscode.l10n`, `package.nls.json`)
+- another language — drop in `l10n/bundle.l10n.<locale>.json` and
+  `test/l10n.test.js` will check it for missing keys and broken placeholders
+  (see [l10n/README.md](l10n/README.md))
 - a provider for metric envelopes / other OTel exporters
 - reports of the export shape from other Copilot Chat versions — if a field name
   changes, `test/parser.test.js` is where to pin it down

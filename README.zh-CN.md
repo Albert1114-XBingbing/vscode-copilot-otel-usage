@@ -50,10 +50,10 @@ Copilot Token Usage 就是把那个数字摆到状态栏上：
 ### 第 1 步：把扩展装进 VS Code
 
 从 [Releases](https://github.com/Albert-code-1114/vscode-copilot-otel-usage/releases)
-下载 `copilot-otel-usage-0.1.2.vsix`，然后装：
+下载 `copilot-otel-usage-0.1.3.vsix`，然后装：
 
 ```bash
-code --install-extension copilot-otel-usage-0.1.2.vsix
+code --install-extension copilot-otel-usage-0.1.3.vsix
 ```
 
 或者在 VS Code 里：<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> →
@@ -189,8 +189,9 @@ token 用量写进一个文件。在 `settings.json` 里加：
 
 数据落在 `globalStorage/<publisher>.copilot-otel-usage/usage.json`，按天存，保留最近 14 天。
 
-> **升级到 0.1.2 后请做三件事**：重载窗口 → `重置今日统计` → `重新扫描数据源`。旧状态里
-> 存的是修复前（重复计费）的累计数字，不重置的话它会一直显示在那里。
+> **从 0.1.1 或更早版本升级，请做三件事**：重载窗口 → `重置今日统计` → `重新扫描数据源`。
+> 旧状态里存的是修复前（重复计费）的累计数字，不重置的话它会一直显示在那里。
+> 0.1.3 没有改动任何数字口径，装完重载即可。
 
 ---
 
@@ -321,7 +322,8 @@ Development Host，在那边把两个 `otel` 设置配上，然后正常聊天�
 
 欢迎提 issue 和 PR。目前最有价值的方向：
 
-- 英文界面本地化（`vscode.l10n`、`package.nls.json`）
+- 更多语言的界面翻译 —— 加一个 `l10n/bundle.l10n.<locale>.json` 即可，
+  `test/l10n.test.js` 会替你检查占位符和遗漏（见 [l10n/README.md](l10n/README.md)）
 - 针对指标信封 / 其它 OTel 导出器的数据源
 - 其它 Copilot Chat 版本的导出形态报告 —— 如果字段名变了，
   `test/parser.test.js` 就是把它钉下来的地方

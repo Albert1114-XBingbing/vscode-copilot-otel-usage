@@ -18,6 +18,7 @@ const events = require("./src/core/events");
 const { UsageTracker } = require("./src/core/tracker");
 const { OtelFileProvider } = require("./src/providers/otel-file");
 const view = require("./src/ui/view");
+const { t } = require("./src/core/l10n");
 
 const CONFIG_SECTION = "copilotOtelUsage";
 
@@ -131,39 +132,40 @@ async function diagnose() {
   tracker.rollDay();
   const c = cfg();
   const lines = [];
-  lines.push(`时间          : ${new Date().toLocaleString("zh-CN", { hour12: false })}`);
-  lines.push(`扩展版本      : ${require("./package.json").version}`);
-  lines.push(`存储文件      : ${tracker.storageFile}`);
+  lines.push(t("时间          : {0}", new Date().toLocaleString("zh-CN", { hour12: false })));
+  lines.push(t("扩展版本      : {0}", require("./package.json").version));
+  lines.push(t("存储文件      : {0}", tracker.storageFile));
   lines.push("");
-  lines.push("--- 数据源 ---");
+  lines.push(t("--- 数据源 ---"));
   for (const p of providers) {
     let d;
     try {
       d = typeof p.diagnose === "function" ? p.diagnose() : { id: p.id, label: p.label, state: "n/a", lines: [] };
     } catch (e) {
-      d = { id: p.id, label: p.label, state: `diagnose 失败: ${e && e.message}`, lines: [] };
+      d = { id: p.id, label: p.label, state: t("diagnose 失败: {0}", e && e.message), lines: [] };
     }
     lines.push(`[${d.id}] ${d.label} — ${d.state}`);
     for (const l of d.lines || []) lines.push(`    ${l}`);
     lines.push("");
   }
   const s = tracker.state;
-  lines.push("--- 统计 ---");
-  lines.push(`今日请求      : ${s.day.calls}`);
-  lines.push(`今日合计      : ${s.day.total} (输入 ${s.day.input} / 输出 ${s.day.output})`);
-  lines.push(`被拒事件      : ${s.rejected}`);
-  lines.push(`配置          : outfile=${c.outfile || "(空)"}`);
+  lines.push(t("--- 统计 ---"));
+  lines.push(t("今日请求      : {0}", s.day.calls));
+  lines.push(t("今日合计      : {0} (输入 {1} / 输出 {2})", s.day.total, s.day.input, s.day.output));
+  lines.push(t("被拒事件      : {0}", s.rejected));
+  lines.push(t("配置          : outfile={0}", c.outfile || t("(空)")));
 
   let verdict;
   if (s.day.calls > 0) {
-    verdict = `✅ 正常：已统计到 ${s.day.calls} 次请求。`;
+    verdict = t("✅ 正常：已统计到 {0} 次请求。", s.day.calls);
   } else if (providers.some((p) => p.lastStatus && p.lastStatus.state === "ok")) {
-    verdict = "⚠️ 数据源已连接，但还没有请求。在 Copilot Chat 里发一句话再看看。";
+    verdict = t("⚠️ 数据源已连接，但还没有请求。在 Copilot Chat 里发一句话再看看。");
   } else if (!c.outfile) {
-    verdict =
-      "⚠️ 没有配置任何数据源。打开设置搜 copilotOtelUsage.outfile，填入 OTel JSONL 文件路径（同时需要在 Copilot 设置里打开 OTel 文件导出）。";
+    verdict = t(
+      "⚠️ 没有配置任何数据源。打开设置搜 copilotOtelUsage.outfile，填入 OTel JSONL 文件路径（同时需要在 Copilot 设置里打开 OTel 文件导出）。"
+    );
   } else {
-    verdict = "⚠️ OTel 文件还没出现。确认已开启 github.copilot.chat.otel.enabled，并且重载过窗口。";
+    verdict = t("⚠️ OTel 文件还没出现。确认已开启 github.copilot.chat.otel.enabled，并且重载过窗口。");
   }
   lines.push("", verdict);
 
@@ -176,11 +178,12 @@ async function diagnose() {
 }
 
 async function resetToday() {
-  const ok = await vscode.window.showWarningMessage("重置今日 token 统计？", { modal: true }, "重置");
-  if (ok !== "重置") return;
+  const resetLabel = t("重置");
+  const ok = await vscode.window.showWarningMessage(t("重置今日 token 统计？"), { modal: true }, resetLabel);
+  if (ok !== resetLabel) return;
   tracker.reset();
   rerender();
-  vscode.window.showInformationMessage("Copilot Token Usage：今日统计已重置");
+  vscode.window.showInformationMessage(t("Copilot Token Usage：今日统计已重置"));
 }
 
 async function toggleFormat() {
@@ -205,12 +208,13 @@ async function cycleScope() {
   const next = order[(order.indexOf(cur) + 1) % order.length];
   await c.update("statusBarScope", next, vscode.ConfigurationTarget.Global);
   rerender();
-  const configured = (cfg().gatewayModels || []).length > 0;
+  // Host evidence can drive the split on its own, so the model list being empty
+  // is no longer "the split does not work" — only "it learns the routes from the
+  // records instead of from this list".
+  const knowsRoutes = (cfg().gatewayModels || []).length > 0 || (cfg().gatewayHosts || []).length > 0;
   vscode.window.showInformationMessage(
-    `Copilot Token Usage：状态栏统计范围 = ${next}` +
-      (configured || next === "all"
-        ? ""
-        : "（还没配置 copilotOtelUsage.gatewayModels，暂时仍按全部模型统计）")
+    t("Copilot Token Usage：状态栏统计范围 = {0}", next) +
+      (knowsRoutes || next === "all" ? "" : t("（还没配置 copilotOtelUsage.gatewayModels，暂时仍按全部模型统计）"))
   );
 }
 
@@ -230,7 +234,11 @@ async function rescan() {
   startProviders(); // providers restart at offset 0 -> full replay
   rerender();
   vscode.window.showInformationMessage(
-    `Copilot Token Usage：已从数据源重新统计，今日 ${tracker.state.day.calls} 次请求 / ${tracker.state.day.total} tokens`
+    t(
+      "Copilot Token Usage：已从数据源重新统计，今日 {0} 次请求 / {1} tokens",
+      tracker.state.day.calls,
+      tracker.state.day.total
+    )
   );
 }
 

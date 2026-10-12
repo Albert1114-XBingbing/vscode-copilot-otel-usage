@@ -18,6 +18,7 @@ const suites = [
   { name: "smoke", file: "smoke.test.js", report: "smoke-result.md" },
   { name: "activate", file: "activate.test.js", report: "activate-result.md" },
   { name: "otel", file: "otel.test.js", report: null },
+  { name: "l10n", file: "l10n.test.js", report: null },
 ];
 
 let failed = 0;

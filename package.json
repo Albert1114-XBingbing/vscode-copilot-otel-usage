@@ -3,7 +3,7 @@
   "displayName": "Copilot Token Usage (OTel)",
   "description": "Status bar readout of real token consumption for Copilot Chat requests, including BYOK / custom endpoint models. Reads the OpenTelemetry JSONL trace that Copilot Chat can export itself — no patching, no proxy.",
   "publisher": "xbingbing",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -39,35 +39,35 @@
     "commands": [
       {
         "command": "copilotOtelUsage.showDetails",
-        "title": "Copilot Token Usage: 查看用量明细"
+        "title": "%cmd.showDetails%"
       },
       {
         "command": "copilotOtelUsage.diagnose",
-        "title": "Copilot Token Usage: 诊断数据源"
+        "title": "%cmd.diagnose%"
       },
       {
         "command": "copilotOtelUsage.report",
-        "title": "Copilot Token Usage: 导出 Markdown 报告"
+        "title": "%cmd.report%"
       },
       {
         "command": "copilotOtelUsage.toggleFormat",
-        "title": "Copilot Token Usage: 切换状态栏显示格式"
+        "title": "%cmd.toggleFormat%"
       },
       {
         "command": "copilotOtelUsage.cycleScope",
-        "title": "Copilot Token Usage: 切换统计范围（全部 / 自己的端点 / 内置模型）"
+        "title": "%cmd.cycleScope%"
       },
       {
         "command": "copilotOtelUsage.rescan",
-        "title": "Copilot Token Usage: 重新扫描数据源"
+        "title": "%cmd.rescan%"
       },
       {
         "command": "copilotOtelUsage.reset",
-        "title": "Copilot Token Usage: 重置今日统计"
+        "title": "%cmd.reset%"
       }
     ],
     "configuration": {
-      "title": "Copilot Token Usage",
+      "title": "%cfg.title%",
       "properties": {
         "copilotOtelUsage.statusBarFormat": {
           "type": "string",
@@ -78,13 +78,13 @@
             "cost"
           ],
           "enumDescriptions": [
-            "本次 / 今日累计（默认）",
-            "只显示本次请求",
-            "只显示今日累计",
-            "今日估算成本（需要配置 pricing）"
+            "%cfg.statusBarFormat.lastDay%",
+            "%cfg.statusBarFormat.last%",
+            "%cfg.statusBarFormat.day%",
+            "%cfg.statusBarFormat.cost%"
           ],
           "default": "lastDay",
-          "description": "状态栏显示格式"
+          "description": "%cfg.statusBarFormat.description%"
         },
         "copilotOtelUsage.statusBarScope": {
           "type": "string",
@@ -94,12 +94,13 @@
             "internal"
           ],
           "enumDescriptions": [
-            "全部模型（默认）",
-            "只算走自己端点的模型，状态栏跟一个 ↑ 标出内置模型的用量",
-            "只算 Copilot 内置模型"
+            "%cfg.statusBarScope.all%",
+            "%cfg.statusBarScope.gateway%",
+            "%cfg.statusBarScope.internal%"
           ],
           "default": "all",
-          "markdownDescription": "状态栏数字只统计哪条链路。`gateway` 显示的就是能和上游用量页对得上的那个数。用 `copilotOtelUsage.cycleScope` 可以循环切换，不必打开设置。注意 `cost` 格式不跟随本项：定价是按模型名匹配的，切换链路会让估算失去意义。"
+          "description": "%cfg.statusBarScope.description%",
+          "markdownDescription": "%cfg.statusBarScope.markdownDescription%"
         },
         "copilotOtelUsage.gatewayModels": {
           "type": "array",
@@ -107,7 +108,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "走自己 API 端点的模型名，对应 `chatLanguageModels.json` 里配置的那些模型，例如 `[\"deepseek-flash\"]`。匹配时先去重地按完整名比较（不区分大小写），再退回子串匹配，所以建议填完整模型名——只填 `deepseek` 会把名字里带它的内置模型也算进来。**留空也能分组**：OTel 记录自带 `server.address`，本扩展会按应答请求的端点 host 自动判定，只有 GitHub 官方的 host 才归入内置模型。"
+          "markdownDescription": "%cfg.gatewayModels.markdownDescription%"
         },
         "copilotOtelUsage.gatewayHosts": {
           "type": "array",
@@ -115,17 +116,17 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "算作「自己的端点」的主机名（子串匹配）。默认按记录里的 `server.address` 判定，只要该 host 不是 GitHub 官方的就算自己的；在这里列出来则更严格——只有列出的 host 才算。"
+          "markdownDescription": "%cfg.gatewayHosts.markdownDescription%"
         },
         "copilotOtelUsage.showGroups": {
           "type": "boolean",
           "default": true,
-          "description": "在明细、悬浮提示和 Markdown 报告里按「走自己的端点 / Copilot 内置」分组显示"
+          "description": "%cfg.showGroups.description%"
         },
         "copilotOtelUsage.outfile": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Copilot Chat OTel 导出目录下的 JSONL 文件路径（对应 `github.copilot.chat.otel.outfile`）。**这是本扩展默认的数据源。**",
+          "markdownDescription": "%cfg.outfile.markdownDescription%",
           "scope": "window"
         },
         "copilotOtelUsage.excludeModels": {
@@ -134,12 +135,12 @@
             "type": "string"
           },
           "default": [],
-          "description": "不统计的模型（按名称子串匹配，例如行内补全模型）"
+          "description": "%cfg.excludeModels.description%"
         },
         "copilotOtelUsage.pricing": {
           "type": "object",
           "default": {},
-          "markdownDescription": "可选的本地定价表，用于估算成本。键是模型名子串（不区分大小写），值是每 100 万 token 的美元单价。例：`{\"deepseek\": {\"in\": 0.27, \"out\": 1.1}}`。估算值仅供参考。",
+          "markdownDescription": "%cfg.pricing.markdownDescription%",
           "scope": "window"
         }
       }

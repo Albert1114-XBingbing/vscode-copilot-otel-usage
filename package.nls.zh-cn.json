@@ -1,0 +1,27 @@
+{
+  "cmd.showDetails": "Copilot Token Usage: 查看用量明细",
+  "cmd.diagnose": "Copilot Token Usage: 诊断数据源",
+  "cmd.report": "Copilot Token Usage: 导出 Markdown 报告",
+  "cmd.toggleFormat": "Copilot Token Usage: 切换状态栏显示格式",
+  "cmd.cycleScope": "Copilot Token Usage: 切换统计范围（全部 / 自己的端点 / 内置模型）",
+  "cmd.rescan": "Copilot Token Usage: 重新扫描数据源",
+  "cmd.reset": "Copilot Token Usage: 重置今日统计",
+
+  "cfg.title": "Copilot Token Usage",
+  "cfg.statusBarFormat.description": "状态栏显示格式",
+  "cfg.statusBarFormat.lastDay": "本次 / 今日累计（默认）",
+  "cfg.statusBarFormat.last": "只显示本次请求",
+  "cfg.statusBarFormat.day": "只显示今日累计",
+  "cfg.statusBarFormat.cost": "今日估算成本（需要配置 pricing）",
+  "cfg.statusBarScope.description": "状态栏统计范围",
+  "cfg.statusBarScope.all": "全部模型（默认）",
+  "cfg.statusBarScope.gateway": "只算走自己端点的模型，状态栏跟一个 ↑ 标出内置模型的用量",
+  "cfg.statusBarScope.internal": "只算 Copilot 内置模型",
+  "cfg.statusBarScope.markdownDescription": "状态栏数字只统计哪条链路。`gateway` 显示的就是能和上游用量页对得上的那个数。用 `copilotOtelUsage.cycleScope` 可以循环切换，不必打开设置。注意 `cost` 格式不跟随本项：定价是按模型名匹配的，切换链路会让估算失去意义。",
+  "cfg.gatewayModels.markdownDescription": "走自己 API 端点的模型名，对应 `chatLanguageModels.json` 里配置的那些模型，例如 `[\"deepseek-flash\"]`。匹配时先去重地按完整名比较（不区分大小写），再退回子串匹配，所以建议填完整模型名——只填 `deepseek` 会把名字里带它的内置模型也算进来。**留空也能分组**：OTel 记录自带 `server.address`，本扩展会按应答请求的端点 host 自动判定，只有 GitHub 官方的 host 才归入内置模型。",
+  "cfg.gatewayHosts.markdownDescription": "算作「自己的端点」的主机名（子串匹配）。默认按记录里的 `server.address` 判定，只要该 host 不是 GitHub 官方的就算自己的；在这里列出来则更严格——只有列出的 host 才算。",
+  "cfg.showGroups.description": "在明细、悬浮提示和 Markdown 报告里按「走自己的端点 / Copilot 内置」分组显示",
+  "cfg.outfile.markdownDescription": "Copilot Chat OTel 导出目录下的 JSONL 文件路径（对应 `github.copilot.chat.otel.outfile`）。**这是本扩展默认的数据源。**",
+  "cfg.excludeModels.description": "不统计的模型（按名称子串匹配，例如行内补全模型）",
+  "cfg.pricing.markdownDescription": "可选的本地定价表，用于估算成本。键是模型名子串（不区分大小写），值是每 100 万 token 的美元单价。例：`{\"deepseek\": {\"in\": 0.27, \"out\": 1.1}}`。估算值仅供参考。"
+}

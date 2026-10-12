@@ -2,6 +2,43 @@
 
 [Keep a Changelog](https://keepachangelog.com/) format; [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] — 2026-10-12
+
+### Added
+
+- **English UI.** The extension was written in Chinese only; it now follows VS
+  Code's display language. Messages are authored in Chinese, so the Chinese
+  string *is* the key and `l10n/bundle.l10n.en.json` holds the English text;
+  there is deliberately **no** `bundle.l10n.zh-cn.json`, because the host
+  resolves an untranslated key to the authored text — a Chinese bundle could
+  only ever be an identity map (see `l10n/README.md`). Command titles and every
+  settings description come from `package.nls.json` (English, the default) and
+  `package.nls.zh-cn.json` (Chinese), the same two-file shape VS Code's own
+  built-in extensions ship.
+  - `src/core/l10n.js` wraps `vscode.l10n.t` and falls back to in-place `{0}`
+    substitution when the host API is missing, so nothing throws on an older
+    VS Code and the headless test suites keep working.
+  - 85 strings migrated across `extension.js`, `src/ui/view.js` and
+    `src/providers/otel-file.js`; 24 manifest strings became `%key%` references.
+  - The details QuickPick dispatches on **codicon prefixes** rather than on item
+    text, so translated labels cannot break the command wiring.
+
+### Fixed
+
+- `copilotOtelUsage.cycleScope` claimed "no models configured yet" whenever
+  `gatewayModels` was empty, even though a correctly grouped display can be
+  driven by host evidence alone. It now requires *both* `gatewayModels` and
+  `gatewayHosts` to be empty before hinting.
+
+### Tests
+
+- New `test/l10n.test.js` (24 assertions) fails the build if a `t("…")` call has
+  no English translation, if the bundle has an entry nothing uses, if a
+  translation adds/drops/renumbers a `{0}` placeholder, if a translation is left
+  identical to its key, if Han characters survive into the English text, or if
+  someone adds the identity `bundle.l10n.zh-cn.json`. `test/run-all.js` now runs
+  five suites.
+
 ## [0.1.2] — 2026-10-12
 
 ### Fixed

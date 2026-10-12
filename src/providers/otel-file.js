@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const { normalize, emit } = require("../core/events");
+const { t } = require("../core/l10n");
 
 /**
  * OTel JSONL data source — the public, licence-clean way to see token usage.
@@ -250,7 +251,7 @@ class OtelFileProvider {
 
   start() {
     if (!this.filePath) {
-      this.onStatus({ state: "unconfigured", detail: "未设置 OTel JSONL 路径" });
+      this.onStatus({ state: "unconfigured", detail: t("未设置 OTel JSONL 路径") });
       this.log("otel-file: no outfile configured");
       return;
     }
@@ -286,11 +287,14 @@ class OtelFileProvider {
     try {
       stat = fs.statSync(this.filePath);
     } catch (e) {
-      this.onStatus({ state: "nofile", detail: "文件还不存在" });
+      this.onStatus({ state: "nofile", detail: t("文件还不存在") });
       if (!this.missingFileLogged) {
         this.missingFileLogged = true;
         this.log(
-          `otel-file: not found yet (${this.filePath}). 打开设置里的 "github.copilot.chat.otel.outfile" 后重载窗口。`
+          t(
+            'otel-file: not found yet ({0}). 打开设置里的 "github.copilot.chat.otel.outfile" 后重载窗口。',
+            this.filePath
+          )
         );
       }
       return;
@@ -303,7 +307,7 @@ class OtelFileProvider {
       this.partial = "";
     }
     if (stat.size === this.offset) {
-      this.onStatus({ state: "idle", detail: `${this.usageSpans} 个含用量的 span` });
+      this.onStatus({ state: "idle", detail: t("{0} 个含用量的 span", this.usageSpans) });
       return;
     }
 
@@ -344,7 +348,7 @@ class OtelFileProvider {
         if (emit(e)) this.usageSpans += 1;
       }
     }
-    this.onStatus({ state: "ok", detail: `${this.usageSpans} 个含用量的 span / ${this.lines} 行` });
+    this.onStatus({ state: "ok", detail: t("{0} 个含用量的 span / {1} 行", this.usageSpans, this.lines) });
   }
 
   diagnose() {
@@ -360,12 +364,12 @@ class OtelFileProvider {
     return {
       id: this.id,
       label: this.label,
-      state: !this.filePath ? "未配置 outfile 路径" : !exists ? "文件不存在" : "已连接",
+      state: !this.filePath ? t("未配置 outfile 路径") : !exists ? t("文件不存在") : t("已连接"),
       lines: [
-        `路径        : ${this.filePath || "(空)"}`,
-        `文件存在    : ${exists ? `是 (${size} 字节, 已读 ${this.offset})` : "否"}`,
-        `已解析行数  : ${this.lines}`,
-        `含用量 span : ${this.usageSpans}`,
+        t("路径        : {0}", this.filePath || t("(空)")),
+        t("文件存在    : {0}", exists ? t("是 ({0} 字节, 已读 {1})", size, this.offset) : t("否")),
+        t("已解析行数  : {0}", this.lines),
+        t("含用量 span : {0}", this.usageSpans),
       ],
     };
   }
