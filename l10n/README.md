@@ -27,10 +27,17 @@ identity map is worse than nothing: it silently rots as messages get edited, and
 1. Copy `bundle.l10n.en.json` to `bundle.l10n.<locale>.json` (VS Code locale ids:
    `ja`, `de`, `fr`, `zh-tw`, `pt-br`, …) and translate the values.
 2. Copy `package.nls.json` to `package.nls.<locale>.json` for the manifest
-   strings.
+   strings. That one *is* additive rather than a fallback: the root
+   `package.nls.json` is the default catalogue and therefore has to stay English.
 3. Run `node test/l10n.test.js`. It fails on a missing key, an unused entry, a
    changed `{0}` placeholder, an untranslated value, or Han characters left in a
    non-Chinese catalogue.
+
+Until a language is added it falls back to the authored Chinese text: the host
+walks the locale down one segment at a time (`pt-BR` → `pt-br` → `pt`) and then
+gives up, returning the message argument itself. So `zh-cn`, `zh-tw` and
+`zh-hans` must never resolve to the English file — that is the one thing a bundle
+named `en` could get wrong.
 
 `tools/_l10n-sync.cjs` in the development workspace reports which `t()` keys the
 sources use and which of them the bundle is missing (`--prune` removes dead

@@ -168,17 +168,38 @@ console.log("\nresolution: Chinese is the authored text, English differs");
   // *old* packaging format (`nls.metadata.header.json` + `nls.bundle.<locale>.json`),
   // which is not what `l10n/bundle.l10n.<locale>.json` is. So the bundle is read
   // here exactly the way the host reads it — a plain object keyed by the authored
-  // message — and the whole lookup is skipped when the file is absent (a Chinese
-  // locale resolves the key to itself, because there is no Chinese bundle).
-  let resolve = null;
+  // message — and the whole lookup is skipped when the file is absent (a locale
+  // with no bundle resolves the key to itself, which is the authored Chinese).
   const bundleFile = (locale) => path.join(ROOT, "l10n", `bundle.l10n.${locale}.json`);
-  if (fs.existsSync(bundleFile("en"))) {
-    resolve = (locale, message, args) => l10n.substitute(locale === "zh-cn" ? message : en[message] ?? message, args);
-    console.log("  (resolving against l10n/bundle.l10n.en.json)");
-  } else {
-    resolve = (locale, message, args) => l10n.substitute(message, args);
-    console.log("  (no English bundle found: only the authored text can be checked)");
+  const onDisk = new Set(
+    fs
+      .readdirSync(path.join(ROOT, "l10n"))
+      .filter((f) => /^bundle\.l10n\..+\.json$/.test(f))
+      .map((f) => f.replace(/^bundle\.l10n\./, "").replace(/\.json$/, ""))
+  );
+
+  // The host lowercases the locale, then walks it down one `-` segment at a time
+  // (`pt-BR` → `pt-br` → `pt`) before falling back to the authored text.
+  function pickBundle(locale) {
+    let l = String(locale).toLowerCase();
+    while (l) {
+      if (onDisk.has(l)) return l;
+      const i = l.lastIndexOf("-");
+      if (i <= 0) break;
+      l = l.slice(0, i);
+    }
+    return null;
   }
+
+  const bundles = new Map();
+  const resolve = (locale, message, args) => {
+    const pick = pickBundle(locale);
+    if (!pick) return l10n.substitute(message, args);
+    if (!bundles.has(pick)) bundles.set(pick, readJson(bundleFile(pick)));
+    const text = bundles.get(pick)[message];
+    return l10n.substitute(text === undefined ? message : text, args);
+  };
+  console.log(`  (bundles on disk: ${[...onDisk].join(", ") || "none"})`);
 
   const zh = resolve("zh-cn", "今日累计 ({0})", ["2026-10-12"]);
   const english = resolve("en", "今日累计 ({0})", ["2026-10-12"]);
@@ -194,6 +215,22 @@ console.log("\nresolution: Chinese is the authored text, English differs");
   // entry is doing nothing.
   const noop = Object.keys(en).filter((k) => resolve("en", k, []) === k);
   check("every entry changes the text in English", noop.length === 0, noop.map((k) => JSON.stringify(k)).join("\n         "));
+
+  // A regional English locale has to reach the `en` bundle, a locale with no
+  // bundle has to fall back to the authored text, and — the invariant that would
+  // actually hurt — no Chinese locale may reach the English file.
+  check(
+    "a regional English locale finds the English bundle",
+    resolve("en-GB", "今日累计 ({0})", ["x"]) === "Today (x)",
+    resolve("en-GB", "今日累计 ({0})", ["x"])
+  );
+  check(
+    "a language with no bundle falls back to the authored text",
+    resolve("ja", "今日累计 ({0})", ["x"]) === "今日累计 (x)",
+    resolve("ja", "今日累计 ({0})", ["x"])
+  );
+  const zhLeak = ["zh-cn", "zh-CN", "zh-hans", "zh-hant", "zh-tw", "zh"].filter((l) => pickBundle(l) === "en");
+  check("no Chinese locale resolves to the English bundle", zhLeak.length === 0, zhLeak.join(", "));
 }
 
 // --- 6. the manifest side (package.nls) ------------------------------------------

@@ -188,10 +188,12 @@ turns the whole section off.
 | `Copilot Token Usage: Re-scan data source` | Rebuild today from the source; no window reload needed |
 | `Copilot Token Usage: Reset today` | Clear today's counters |
 
-> Titles shown as they appear in an **English** VS Code. The UI is localized in
-> both directions — Chinese is the authored language and English lives in
-> `l10n/`, so a Chinese VS Code shows Chinese and everything else shows English.
-> Add `l10n/bundle.l10n.<locale>.json` to contribute another language; see
+> Titles shown as they appear in an **English** VS Code. Chinese is the authored
+> language, so an English display language reads `l10n/bundle.l10n.en.json` while
+> a Chinese one keeps the original text; a display language with no bundle of its
+> own (`ja`, `de`, …) falls back to that same Chinese text, which is why English
+> is the only translation shipped today. Adding
+> `l10n/bundle.l10n.<locale>.json` is all another language needs — see
 > [l10n/README.md](l10n/README.md).
 
 ## Settings
