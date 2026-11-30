@@ -2,6 +2,14 @@
 
 [Keep a Changelog](https://keepachangelog.com/) format; [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] — 2026-11-30
+
+### Changed
+
+- Repository, issues and clone links now point at the renamed GitHub account
+  (`Albert-code-1114` → `Albert1114-XBingbing`). Documentation and manifest
+  metadata only — no code or behaviour change.
+
 ## [0.1.3] — 2026-10-12
 
 ### Added
@@ -155,5 +163,6 @@ First release.
 - Command titles and UI text are Chinese in this release; see *Contributing* in
   the README if you want to add a localization.
 
+[0.1.4]: https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage/releases/tag/v0.1.4
 [0.1.1]: https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage/releases/tag/v0.1.0

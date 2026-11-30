@@ -3,7 +3,7 @@
   "displayName": "Copilot Token Usage (OTel)",
   "description": "Status bar readout of real token consumption for Copilot Chat requests, including BYOK / custom endpoint models. Reads the OpenTelemetry JSONL trace that Copilot Chat can export itself — no patching, no proxy.",
   "publisher": "xbingbing",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "license": "MIT",
   "repository": {
     "type": "git",
