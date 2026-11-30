@@ -49,7 +49,7 @@ Copilot Token Usage 就是把那个数字摆到状态栏上：
 
 ### 第 1 步：把扩展装进 VS Code
 
-从 [Releases](https://github.com/Albert-code-1114/vscode-copilot-otel-usage/releases)
+从 [Releases](https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage/releases)
 下载 `copilot-otel-usage-0.1.3.vsix`，然后装：
 
 ```bash
@@ -62,7 +62,7 @@ code --install-extension copilot-otel-usage-0.1.3.vsix
 还没上 Marketplace。不想下载、想自己打这个 `.vsix`：
 
 ```bash
-git clone https://github.com/Albert-code-1114/vscode-copilot-otel-usage
+git clone https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage
 cd vscode-copilot-otel-usage
 npx @vscode/vsce package
 ```
@@ -283,7 +283,7 @@ span 三种形态。
 ## 开发
 
 ```bash
-git clone https://github.com/Albert-code-1114/vscode-copilot-otel-usage
+git clone https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage
 cd vscode-copilot-otel-usage
 
 npm test       # 4 个套件、87 项断言，不需要启动 VS Code

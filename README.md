@@ -54,7 +54,7 @@ is cache reads, and you can confirm that by comparing the two figures.
 ### 1. Install the extension
 
 Grab `copilot-otel-usage-0.1.3.vsix` from
-[Releases](https://github.com/Albert-code-1114/vscode-copilot-otel-usage/releases)
+[Releases](https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage/releases)
 and install it:
 
 ```bash
@@ -68,7 +68,7 @@ There is no Marketplace listing yet. To build the `.vsix` yourself instead of
 downloading it:
 
 ```bash
-git clone https://github.com/Albert-code-1114/vscode-copilot-otel-usage
+git clone https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage
 cd vscode-copilot-otel-usage
 npx @vscode/vsce package
 ```
@@ -332,7 +332,7 @@ billing. That is exactly what it writes into the OTel export.
 ## Development
 
 ```bash
-git clone https://github.com/Albert-code-1114/vscode-copilot-otel-usage
+git clone https://github.com/Albert1114-XBingbing/vscode-copilot-otel-usage
 cd vscode-copilot-otel-usage
 
 npm test     # 4 suites, 87 assertions, no VS Code required
